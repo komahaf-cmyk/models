@@ -1,7 +1,7 @@
 // Проигрыватель модели Базиса: один на все проекты. Данные — ./model.json рядом со страницей проекта.
 import * as THREE from 'three';
 
-const APP_DATE = '2026-09-29';
+const APP_DATE = '2026-12-28 12:57';   // ставит опубликовать_проигрыватель.ps1 при отправке
 const $ = id => document.getElementById(id);
 // телефон/планшет: палец вместо мыши — свои жесты, компактные кнопки, структура снизу
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -86,6 +86,10 @@ const ICON = {
   link: sv('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   flip: sv('<path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6L3 18h6zM15 6l6 12h-6z"/>'),
   x: sv('<path d="M6 6l12 12M18 6L6 18"/>'),
+  // картка на телефоні: сховати, тільки це, додати
+  hide: sv('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 20L20 4" stroke-width="2.2"/>'),
+  only: sv('<rect x="8" y="8" width="8" height="8" rx="1" fill="currentColor"/><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>'),
+  plus: sv('<path d="M12 5v14M5 12h14" stroke-width="2.2"/>'),
   // нотатки конструктора: листок с загнутым углом и строками
   note: sv('<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 11h8M8 14.5h8M8 18h5"/>'),
   // перевірка відкривання: дверцята з дугою ходу і знаком оклику
@@ -112,7 +116,7 @@ const BTN_ICON = {
   bDims: ['dims', 'розміри: коротко — сховати/показати, довго — видалити всі'],
   bDraw: ['sheet', 'креслення: кадри для звіту'],
   bZv: ['zv', 'зауваження до деталей'],
-  bFind: ['find', 'знайти деталь за номером'],
+  bFind: ['find', 'знайти деталь: номер, розмір, матеріал'],
 };
 // Фурнитура, профили, линии — служебное, заказчику не показываем. Видно, когда проигрыватель открыт
 // у Алексея на компьютере (местный адрес) или в режиме сборки (хвост ссылки #сборка).
@@ -145,11 +149,13 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="hint"><b>Як дивитися</b>
   <p>☝ один палець — обертати</p><p>✌ два пальці — наблизити й зсунути</p>
   <p>👆 торкнутися дверцят або шухляди — відкрити / закрити</p><p>✋ потримати палець на деталі — що це за деталь</p>
-  <p>💬 бачите помилку — потримайте палець на деталі й натисніть «зауваження»: скажіть голосом або напишіть</p>
+  <p>💬 бачите помилку — потримайте палець на деталі й натисніть «зауваження» (помаранчева кнопка): скажіть голосом або напишіть</p>
   <p>📏 рулетка: торкніться грані, потім паралельної їй — розмір між ними; потримайте палець — лупа</p>
   <p>📱 iPhone: «Поділитися» → «На екран „Додому“» — модель відкриватиметься на весь екран, без рядка браузера</p>
   <small>торкніться, щоб закрити</small></div>
-<div id="nfind"><div class="nfr"><input id="nq" type="search" inputmode="numeric" autocomplete="off" placeholder="номер деталі, напр. 225"><button id="nx" class="ic"></button></div><div id="nres"></div></div>
+<div id="nfind"><div class="nfr"><input id="nq" type="search" inputmode="numeric" autocomplete="off" placeholder="номер деталі, напр. 225"><button id="nx" class="ic"></button></div>
+  <div class="nfr nsz"><input id="na" type="text" inputmode="decimal" autocomplete="off" placeholder="ширина"><i>×</i><input id="nb" type="text" inputmode="decimal" autocomplete="off" placeholder="висота"><i>×</i><input id="nt" type="text" inputmode="decimal" autocomplete="off" placeholder="товщ."></div>
+  <div class="nfr nsz"><select id="nm"></select></div><div id="nres"></div></div>
 <div id="nnote"><div class="nnh"><button id="nnPrev" class="ic"></button><span id="nnK"></span><button id="nnNext" class="ic"></button><button id="nnList" class="ic"></button><button id="nnX" class="ic"></button></div><div id="nnCur"></div><div id="nnAll"></div></div><div id="nmarks"></div>
 <div id="zv"><div class="zvh"><b id="zvT"></b><button id="zvX" class="ic"></button></div><div id="zvOld"></div><div class="zvr"><button id="zvMic"></button><button id="zvEar"></button></div><textarea id="zvTxt" rows="3" maxlength="4000" placeholder="або напишіть текстом"></textarea><input id="zvWho" maxlength="80" autocomplete="name" placeholder="хто ви (ім’я)"><button id="zvOk">зберегти</button><small>зауваження побачить лише конструктор</small></div>
 <div id="hnote"><div class="nnh"><button id="hnPrev" class="ic"></button><span id="hnK"></span><button id="hnNext" class="ic"></button><button id="hnList" class="ic"></button><button id="hnX" class="ic"></button></div><div id="hnCur"></div><div id="hnAll"></div></div>
@@ -316,6 +322,93 @@ function kromkaBuild(od) {
       s.idx.push(i);
     }
   }
+  // кромка с пазом приходит рваной: треугольники с вершинами посреди стороны не собирались в отрезок и торчали на углу клинышком
+  // (21.12, фальш-панель ресепшена 002_5). Куски одной прямой, вместе закрывающие её целиком, — один отрезок; с дыркой — как были.
+  for (const [pd, left] of rest) {
+    const T3 = i => [0, 1, 2].map(k => { const q = to2(pd.v, i + k * 3); q.u = pd.u[(i / 3 + k) * 2]; q.v = pd.u[(i / 3 + k) * 2 + 1]; return q; });
+    for (const i0 of left.slice()) {
+      if (!left.includes(i0)) continue;
+      const P0 = T3(i0); let A = P0[0], B = P0[1]; for (const [x, y] of [[P0[0], P0[2]], [P0[1], P0[2]]]) if (Math.hypot(x.a - y.a, x.b - y.b) > Math.hypot(A.a - B.a, A.b - B.b)) { A = x; B = y; }
+      const L0 = Math.hypot(A.a - B.a, A.b - B.b); if (L0 < 1) continue;
+      const ex = (B.a - A.a) / L0, ey = (B.b - A.b) / L0, on = q => Math.abs((q.a - A.a) * ey - (q.b - A.b) * ex) < 0.06, at = q => (q.a - A.a) * ex + (q.b - A.b) * ey;
+      const own = left.filter(i => T3(i).every(on)), sg = segs.filter(s => s.pd === pd && s.pa.concat(s.pb).every(on)), ids = own.concat(...sg.map(s => s.idx)), pts = ids.flatMap(T3);
+      if (!own.includes(i0)) continue;
+      const x0 = Math.min(...pts.map(at)), x1 = Math.max(...pts.map(at)), lo = Math.min(...pts.map(q => q.h)), hi = Math.max(...pts.map(q => q.h));
+      const flatA = P => { const g = P.map(p => [at(p), p.h]); return Math.abs((g[1][0] - g[0][0]) * (g[2][1] - g[0][1]) - (g[2][0] - g[0][0]) * (g[1][1] - g[0][1])) / 2; };
+      if (Math.abs(ids.reduce((m, i) => m + flatA(T3(i)), 0) / ((x1 - x0) * (hi - lo)) - 1) > 0.001) continue;
+      const cn = (x, h) => pts.find(q => Math.abs(at(q) - x) < 0.06 && Math.abs(q.h - h) < 0.06), c = [cn(x0, lo), cn(x0, hi), cn(x1, lo), cn(x1, hi)];
+      if (c.some(q => !q)) continue;
+      for (const s of sg) segs.splice(segs.indexOf(s), 1);
+      for (const i of own) left.splice(left.indexOf(i), 1);
+      segs.push({ pd, t: pd.bt, a: c[0], b: c[2], pa: [c[0], c[1]], pb: [c[2], c[3]], idx: ids }); KR.glued = (KR.glued || 0) + 1;
+    }
+  }
+  // паз перерезает край детали (дуга выреза в крышке над пазом под ДВП, 021_3): кусок кромки приходит ступенькой, в отрезок целиком
+  // не собирался и обводился чёрным по всем обрывкам. Кусок одной прямой делится по длине на участки постоянной высоты; каждый
+  // участок — отрезок. Участок не прямоугольный (паз посреди торца, косой край) — весь кусок остаётся как был
+  for (const s of segs.slice()) {                                          // «отрезки» из одного треугольника — тоже обрывки
+    const sp = P => [Math.min(...P.map(q => q.h)), Math.max(...P.map(q => q.h))];
+    if (s.pa.length && s.pb.length) { const a = sp(s.pa), b = sp(s.pb); if (a[1] - a[0] > 1 && Math.abs(a[0] - b[0]) < 0.3 && Math.abs(a[1] - b[1]) < 0.3) continue; }   // целый прямоугольник
+    segs.splice(segs.indexOf(s), 1); for (const i of s.idx) if (!rest.get(s.pd).includes(i)) rest.get(s.pd).push(i);
+  }
+  for (const [pd, left] of rest) {
+    const T3 = i => [0, 1, 2].map(k => { const q = to2(pd.v, i + k * 3); q.u = pd.u[(i / 3 + k) * 2]; q.v = pd.u[(i / 3 + k) * 2 + 1]; return q; });
+    for (const i0 of left.slice()) {
+      if (!left.includes(i0)) continue;
+      const P0 = T3(i0); let A = P0[0], B = P0[1]; for (const [x, y] of [[P0[0], P0[2]], [P0[1], P0[2]]]) if (Math.hypot(x.a - y.a, x.b - y.b) > Math.hypot(A.a - B.a, A.b - B.b)) { A = x; B = y; }
+      const L0 = Math.hypot(A.a - B.a, A.b - B.b); if (L0 < 0.3) continue;
+      // куски одной прямой, соединённые друг с другом; прямая — по самому длинному из них (у коротких направление сбито округлением до 0,1)
+      let ln = { A, B, L: L0 }, ids = [i0];
+      const onL = q => { const ex = (ln.B.a - ln.A.a) / ln.L, ey = (ln.B.b - ln.A.b) / ln.L; return Math.abs((q.a - ln.A.a) * ey - (q.b - ln.A.b) * ex) < 0.12; };
+      for (let grow = true; grow;) {
+        grow = false;
+        for (const i of left) {
+          if (ids.includes(i)) continue; const P = T3(i); if (!P.every(onL)) continue;
+          if (!ids.some(j => T3(j).filter(q => P.some(p => near(p, q, 0.06) && Math.abs(p.h - q.h) < 0.06)).length >= 1)) continue;
+          ids.push(i); grow = true;
+          for (const [x, y] of [[P[0], P[1]], [P[0], P[2]], [P[1], P[2]]]) { const l = Math.hypot(x.a - y.a, x.b - y.b); if (l > ln.L + 0.01) { const was = ln; ln = { A: x, B: y, L: l }; if (!ids.every(j => T3(j).every(onL))) ln = was; } }
+        }
+      }
+      const ex = (ln.B.a - ln.A.a) / ln.L, ey = (ln.B.b - ln.A.b) / ln.L, at = q => (q.a - ln.A.a) * ex + (q.b - ln.A.b) * ey;
+      const tri = ids.map(i => T3(i).map(q => Object.assign(q, { x: at(q) }))), xs = [];
+      for (const x of tri.flat().map(q => q.x).sort((p, q) => p - q)) if (!xs.length || x - xs[xs.length - 1] > 0.12) xs.push(x);
+      // высоты, закрытые кусками на разрезе x; null — с просветом
+      const cover = x => {
+        const I = [];
+        for (const P of tri) {
+          const hs = []; for (let k = 0; k < 3; k++) { const p = P[k], q = P[(k + 1) % 3]; if ((p.x - x) * (q.x - x) < 0) hs.push(p.h + (q.h - p.h) * (x - p.x) / (q.x - p.x)); }
+          if (hs.length === 2) I.push([Math.min(...hs), Math.max(...hs)]);
+        }
+        if (!I.length) return null; I.sort((p, q) => p[0] - q[0]); const R = [I[0][0], I[0][1]];
+        for (const w of I) { if (w[0] > R[1] + 0.3) return null; R[1] = Math.max(R[1], w[1]); }
+        return R;
+      };
+      const run = []; let ok = xs.length > 1;
+      for (let k = 0; ok && k + 1 < xs.length; k++) {
+        const w = xs[k + 1] - xs[k], C = [0.2, 0.5, 0.8].map(t => cover(xs[k] + w * t));
+        if (C.some(c => !c || c[1] - c[0] < 1.05 || Math.abs(c[0] - C[1][0]) > 0.3 || Math.abs(c[1] - C[1][1]) > 0.3)) { ok = false; break; }
+        const hN = h => tri.flat().reduce((m, q) => Math.abs(q.h - h) < Math.abs(m - h) ? q.h : m, 1e9), lo = hN(C[1][0]), hi = hN(C[1][1]), e = run[run.length - 1];
+        if (e && Math.abs(e.lo - lo) < 0.06 && Math.abs(e.hi - hi) < 0.06) e.x1 = xs[k + 1]; else run.push({ x0: xs[k], x1: xs[k + 1], lo, hi });
+      }
+      if (!ok) continue;
+      // координаты картинки в углу участка — по куску, который ближе всех к этой точке
+      const cn = (x, h) => {
+        let best = null;
+        for (const P of tri) {
+          const [p, q, w] = P, D = (q.x - p.x) * (w.h - p.h) - (w.x - p.x) * (q.h - p.h); if (Math.abs(D) < 0.01) continue;
+          const b = ((x - p.x) * (w.h - p.h) - (w.x - p.x) * (h - p.h)) / D, c = ((q.x - p.x) * (h - p.h) - (x - p.x) * (q.h - p.h)) / D, m = Math.min(b, c, 1 - b - c);
+          if (!best || m > best.m) best = { m, u: p.u + (q.u - p.u) * b + (w.u - p.u) * c, v: p.v + (q.v - p.v) * b + (w.v - p.v) * c };
+        }
+        const same = tri.flat().filter(q => Math.abs(q.x - x) < 0.13), o = same[0] || { a: ln.A.a + ex * x, b: ln.A.b + ey * x };
+        return best && { a: o.a, b: o.b, h, u: best.u, v: best.v };
+      };
+      const add = run.map(e => { const c = [cn(e.x0, e.lo), cn(e.x0, e.hi), cn(e.x1, e.lo), cn(e.x1, e.hi)]; return c.some(q => !q) ? null : { pd, t: pd.bt, a: c[0], b: c[2], pa: [c[0], c[1]], pb: [c[2], c[3]], idx: ids, grp: ids, Lw: xs[xs.length - 1] - xs[0] }; });
+      if (add.some(s => !s)) continue;
+      for (const s of add) { s.ga = add[0].a; s.gb = add[add.length - 1].b; }   // концы всего куска: край пласти под ним — одной линией
+      for (const i of ids) left.splice(left.indexOf(i), 1);
+      segs.push(...add); KR.steps = (KR.steps || 0) + 1;
+    }
+  }
   // пласти детали — для того, чтобы понять, с какой стороны отрезка материал, и обрезать плиту
   const flat = [];
   for (const pd of od.p) {
@@ -337,28 +430,44 @@ function kromkaBuild(od) {
     Object.assign(s, { L, lo, hi, H, ea, eb, nx: plus ? px : -px, ny: plus ? py : -py });
     good.push(s);
   }
+  // кусок, поделённый на участки, собирается весь или остаётся как был
+  for (const s of segs) if (s.grp && !good.includes(s)) for (const x of segs) if (x.grp === s.grp && good.includes(x)) good.splice(good.indexOf(x), 1);
   if (!good.length) return;
-  // угол как в жизни: короткая сторона катается первой, длинная идёт поверх на всю длину — её торец виден с короткой стороны,
-  // с тем же радиусом (Алексей 06.11). Плавный переход (дуга контура) и внутренний угол — стык по биссектрисе.
+  // угол как в жизни (Алексей 21.12): первой катается тонкая кромка, толстая идёт последней и накрывает торец тонкой; при одной
+  // толщине короткая сторона первой, длинная поверх (06.11) — её торец виден с короткой стороны, с тем же радиусом. Плавный переход (дуга контура) и внутренний угол — стык по биссектрисе.
   // Конец отрезка: точка на глубине d = E + (cx, cy) + d·(mx, my); (dx, dy) — от угла вдоль отрезка
   const endOf = (s, E, dx, dy) => {
     const o = good.find(x => x !== s && x.pd === s.pd && (near(x.a, E, 0.2) || near(x.b, E, 0.2))) || good.find(x => x !== s && (near(x.a, E, 0.2) || near(x.b, E, 0.2)));
     const R = { mx: s.nx, my: s.ny, cx: 0, cy: 0, cap: false, wall: false, dx, dy };
-    if (!o) return R;
+    if (!o) { R.none = true; return R; }
     const c = s.nx * o.nx + s.ny * o.ny, q = dx * o.nx + dy * o.ny;
-    if (Math.abs(c) >= 0.9 || q <= 0.05) { if (c > -0.5) { R.mx = (s.nx + o.nx) / (1 + c); R.my = (s.ny + o.ny) / (1 + c); } return R; }
-    const win = s.L > o.L + 0.01 || (Math.abs(s.L - o.L) <= 0.01 && good.indexOf(s) < good.indexOf(o));
+    if (Math.abs(c) >= 0.9 || q <= 0.05) { if (c > -0.5) { R.mx = (s.nx + o.nx) / (1 + c); R.my = (s.ny + o.ny) / (1 + c); } if (c >= 0.9) R.flow = o; return R; }
+    const sL = s.Lw || s.L, oL = o.Lw || o.L, dt = s.t - o.t, win = Math.abs(dt) > 0.01 ? dt > 0 : sL > oL + 0.01 || (Math.abs(sL - oL) <= 0.01 && good.indexOf(s) < good.indexOf(o));
+    R.or = o.r;
     R.mx = s.nx - dx * c / q; R.my = s.ny - dy * c / q;
-    if (win) R.cap = true; else { R.cx = dx * o.t / q; R.cy = dy * o.t / q; R.wall = o.r !== s.r; }
+    if (win) R.cap = true; else { R.cx = dx * o.t / q; R.cy = dy * o.t / q; R.wall = s.r > o.r + 0.01; }
+    R.seam = o.pd !== s.pd;
     return R;
   };
   for (const s of good) s.r = Math.min(krRadius(s.t), s.t, s.H / 2);
-  const skip = [], skipF = [], faces = [], outK = new Map();
+  const skip = [], skipF = [], trim = [], faces = [], caps = [], outK = new Map();   // caps — торцы толстых кромок: в их толщине чужой кромки нет
   for (const pd of od.p) if (pd.bt) outK.set(pd, { v: [], u: [], n: [], xl: [] });
   for (const s of good) {
     const dl = Math.hypot(s.b.a - s.a.a, s.b.b - s.a.b), dx0 = (s.b.a - s.a.a) / dl, dy0 = (s.b.b - s.a.b) / dl;
     const ma = endOf(s, s.a, dx0, dy0), mb = endOf(s, s.b, -dx0, -dy0), r = s.r, T = s.t, O = outK.get(s.pd), { lo, hi, H } = s;
     // раунд: длинная кромка кончается за радиус до угла, дальше — скругление вертикального края и шар на углу
+    // caps — где резать чужие несобранные куски: торец толстой (вся толщина) или, если сосед не собрался вовсе, её скругление (r)
+    for (const [m, A] of [[ma, s.a], [mb, s.b]]) {
+      if (!(m.cap || (m.none && r > 0)) || Math.abs(m.mx * m.dx + m.my * m.dy) > 0.02) continue;
+      caps.push({ A, dx: m.dx, dy: m.dy, nx: s.nx, ny: s.ny, T, r: m.none ? r : 0, lo, hi });
+      if (r > 0) for (const h of [lo, hi]) { const S = [to3(A.a, A.b, h), to3(A.a + s.nx * (m.none ? r : T), A.b + s.ny * (m.none ? r : T), h)]; skipF.push(S); trim.push(S); }
+    }
+    // плавный переход на кромку другой высоты (край паза): черта — только на самой ступеньке, а не во всю высоту
+    for (const [m, A] of [[ma, s.a], [mb, s.b]]) {
+      const o = m.flow; if (!o || (Math.abs(o.lo - lo) < 0.05 && Math.abs(o.hi - hi) < 0.05)) continue;
+      skip.push([to3(A.a, A.b, Math.min(lo, o.lo)), to3(A.a, A.b, Math.max(hi, o.hi))]);
+      if (good.indexOf(s) < good.indexOf(o)) for (const [p, q] of [[lo, o.lo], [hi, o.hi]]) if (Math.abs(p - q) > 0.05) O.xl.push(...to3(A.a, A.b, p), ...to3(A.a, A.b, q));
+    }
     for (const m of [ma, mb]) if (m.cap && r > 0) { m.round = true; m.cx = m.dx * r; m.cy = m.dy * r; }
     // сечение кромки поперёк: [от контура внутрь, высота, длина по сечению, нормаль внутрь, нормаль по высоте]
     const sec = [], ST = r >= 1 ? 6 : 4;
@@ -389,7 +498,32 @@ function kromkaBuild(od) {
         const nr = to3(-m.dx, -m.dy, 0), pc = q => put(A, m, e, [q[0], q[1], q[1] - lo, 0, 0], nr);
         for (let k = 1; k + 1 < prof.length; k++) addTri(pc(prof[0]), pc(prof[k]), pc(prof[k + 1]));
       }
-      if (m.round) {
+      // стык разных кромок на торце — без черты (как стык кромки с плитой)
+      if (m.seam) { const d = m.cap ? T : 0, x = A.a + (m.cap ? 0 : m.cx) + m.mx * d, y = A.b + (m.cap ? 0 : m.cy) + m.my * d; skip.push([to3(x, y, lo), to3(x, y, hi)]); }
+      if (m.round && m.or < r - 0.01) {
+        // сосед тоньше, радиус у него меньше (или прямой угол): верх и низ торца толстой — с радиусом соседа, вровень с ним; с радиусом
+        // самой толстой из-под скругления торчал уголок тонкой кромки (21.12, скрины Алексея и Юдина). d — от контура, ee — от угла
+        const uL = [(s.eb[0].u - s.ea[0].u) / dl * (A === s.a ? -1 : 1), (s.eb[0].v - s.ea[0].v) / dl * (A === s.a ? -1 : 1)], or = m.or;
+        const vt = (d, ee, h, n3, w, path) => { const b = uvAt(e, w); return { P: to3(A.a + m.dx * ee + m.mx * d, A.b + m.dy * ee + m.my * d, h), N3: n3, uv: [b[0] + uL[0] * path, b[1] + uL[1] * path] }; };
+        const drop = ee => ee < or ? or - Math.sqrt(Math.max(0, or * or - (or - ee) * (or - ee))) : 0;   // насколько край торца ниже пласти
+        const col = []; for (let k = 0; k <= ST; k++) { const f = Math.PI / 2 * k / ST; col.push({ f, d: r - r * Math.cos(f), ee: r - r * Math.sin(f), low: r - r * Math.sin(f), pth: r * f }); }
+        if (T > r) col.push({ f: Math.PI / 2, d: T, ee: 0, low: 0, pth: r * Math.PI / 2 + T - r });
+        for (const c of col) { c.w = Math.max(c.low, drop(c.ee)); c.n = to3(-s.nx * Math.cos(c.f) - m.dx * Math.sin(c.f), -s.ny * Math.cos(c.f) - m.dy * Math.sin(c.f), 0); }
+        for (let k = 0; k + 1 < col.length; k++) {
+          const p = col[k], q = col[k + 1], wl = (c, top) => vt(c.d, c.ee, top ? hi - c.w : lo + c.w, c.n, top ? H - c.w : c.w, c.pth);
+          addTri(wl(p, 0), wl(q, 0), wl(q, 1)); addTri(wl(p, 0), wl(q, 1), wl(p, 1));
+          for (const top of [true, false]) {
+            const sg = top ? 1 : -1, row = c => { const E = [r]; for (let j = 0; j <= ST; j++) E.push(Math.max(c.ee, or * (1 - Math.sin(Math.PI / 2 * j / ST)))); return E.map(ee => {
+              const dr = drop(ee), own = c.low >= dr, dn = Math.max(c.low, dr), sn = or > 0 ? 1 - dr / or : 1, cn = Math.sqrt(Math.max(0, 1 - sn * sn));
+              return vt(c.d, ee, top ? hi - dn : lo + dn, own ? to3(-s.nx * Math.cos(c.f), -s.ny * Math.cos(c.f), sg * Math.sin(c.f)) : to3(-m.dx * cn, -m.dy * cn, sg * sn), top ? H - r + r * c.f : -r * c.f, r - ee); }); };
+            const a = row(p), b = row(q); for (let j = 0; j + 1 < a.length; j++) { addTri(a[j], b[j], b[j + 1]); addTri(a[j], b[j + 1], a[j + 1]); }
+            O.xl.push(...wl(p, top).P, ...wl(q, top).P);
+          }
+        }
+        // оба ребра скруглены (0,8 с 2 мм): автоматические черты перегиба и дужки стыка внутри угла не рисуем, наружная линия — в xl
+        if (or > 0) skip.push({ P: to3(A.a, A.b, 0), E: to3(m.dx, m.dy, 0), D: to3(s.nx, s.ny, 0), k: m.mx * m.dx + m.my * m.dy, d: T + 0.02, e: r + 0.02 });
+        if (r < 1) { const c = col[Math.floor(ST / 2)]; O.xl.push(...vt(c.d, c.ee, lo + c.w, c.n, 0, 0).P, ...vt(c.d, c.ee, hi - c.w, c.n, 0, 0).P); }
+      } else if (m.round) {
         // поверхность угла: ряды по высоте (φ от низа до верха), в ряду — скругление края (θ) и прямой кусок до стыка с короткой;
         // e — от плоскости короткой стороны, d — от контура длинной; картинка кромки загибается за угол, не рвётся
         const rows = [];
@@ -422,7 +556,7 @@ function kromkaBuild(od) {
     if (r > 0) for (const h of [lo + r, hi - r]) O.xl.push(...to3(s.a.a + ma.cx, s.a.b + ma.cy, h), ...to3(s.b.a + mb.cx, s.b.b + mb.cy, h));
     const a0 = ma.round ? { a: s.a.a, b: s.a.b } : { a: s.a.a + ma.cx, b: s.a.b + ma.cy }, b0 = mb.round ? { a: s.b.a, b: s.b.b } : { a: s.b.a + mb.cx, b: s.b.b + mb.cy };
     const ia = { a: a0.a + ma.mx * T, b: a0.b + ma.my * T }, ib = { a: b0.a + mb.mx * T, b: b0.b + mb.my * T };
-    for (const h of [lo, hi]) { skip.push([to3(ia.a, ia.b, h), to3(ib.a, ib.b, h)]); skipF.push([to3(s.a.a, s.a.b, h), to3(s.b.a, s.b.b, h)]); }
+    for (const h of [lo, hi]) { skip.push([to3(ia.a, ia.b, h), to3(ib.a, ib.b, h)]); skipF.push([to3(s.a.a, s.a.b, h), to3(s.b.a, s.b.b, h)]); if (s.ga) skipF.push([to3(s.ga.a, s.ga.b, h), to3(s.gb.a, s.gb.b, h)]); }
     let Q = [[a0.a, a0.b], [b0.a, b0.b], [ib.a, ib.b], [ia.a, ia.b]], ar = 0;
     for (let k = 0; k < 4; k++) { const A = Q[k], B = Q[(k + 1) % 4]; ar += A[0] * B[1] - B[0] * A[1]; }
     if (ar < 0) Q = Q.reverse();
@@ -456,11 +590,37 @@ function kromkaBuild(od) {
       for (const i of left) {
         const a = [pd.v[i], pd.v[i + 1], pd.v[i + 2]], e1 = [pd.v[i + 3] - a[0], pd.v[i + 4] - a[1], pd.v[i + 5] - a[2]], e2 = [pd.v[i + 6] - a[0], pd.v[i + 7] - a[1], pd.v[i + 8] - a[2]];
         const c = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], l = Math.hypot(...c) || 1;
+        // кусок, не собранный в отрезок (паз навылет через торец), заходил в толщину соседней толстой кромки — клинышек на углу
+        let pl = [0, 1, 2].map(k => { const q = to2(pd.v, i + k * 3); q.u = pd.u[(i / 3 + k) * 2]; q.v = pd.u[(i / 3 + k) * 2 + 1]; return q; }), cut = false;
+        for (const z of caps) {
+          const D = q => (q.a - z.A.a) * z.nx + (q.b - z.A.b) * z.ny;
+          if (!pl.length || !pl.every(q => Math.abs((q.a - z.A.a) * z.dx + (q.b - z.A.b) * z.dy) < 0.06) || pl.some(q => D(q) < -0.1)) continue;
+          const half = [];   // полуплоскости, которые остаются: за толщиной соседа или внутри его скругления (хорды дуги, как в сечении)
+          if (!z.r) half.push(q => D(q) - z.T);
+          else {
+            const n = z.r >= 1 ? 6 : 4;
+            for (let k = 0; k < n; k++) {
+              const f0 = Math.PI / 2 * k / n, f1 = Math.PI / 2 * (k + 1) / n, d0 = z.r - z.r * Math.sin(f0), h0 = z.r - z.r * Math.cos(f0), d1 = z.r - z.r * Math.sin(f1), h1 = z.r - z.r * Math.cos(f1), ln = Math.hypot(d1 - d0, h1 - h0);
+              const sd = (d, h) => ((h1 - h0) * (d - d0) - (d1 - d0) * (h - h0)) / ln;
+              half.push(q => sd(D(q), q.h - z.lo), q => sd(D(q), z.hi - q.h));
+            }
+          }
+          for (const dp of half) {
+            if (!pl.some(q => dp(q) < -0.005)) continue;
+            const nx = []; cut = true;
+            for (let k = 0; k < pl.length; k++) {
+              const A = pl[k], B = pl[(k + 1) % pl.length], sa = dp(A), sb = dp(B); if (sa >= 0) nx.push(A);
+              if ((sa > 0 && sb < 0) || (sa < 0 && sb > 0)) { const t = sa / (sa - sb), X = {}; for (const f of ['a', 'b', 'h', 'u', 'v']) X[f] = A[f] + (B[f] - A[f]) * t; nx.push(X); }
+            }
+            pl = nx;
+          }
+        }
+        if (cut) { KR.cut = (KR.cut || 0) + 1; for (let k = 1; k + 1 < pl.length; k++) for (const q of [pl[0], pl[k], pl[k + 1]]) { O.v.push(...to3(q.a, q.b, q.h)); O.n.push(c[0] / l, c[1] / l, c[2] / l); O.u.push(q.u, q.v); } continue; }
         for (let k = 0; k < 3; k++) { O.v.push(pd.v[i + k * 3], pd.v[i + k * 3 + 1], pd.v[i + k * 3 + 2]); O.n.push(c[0] / l, c[1] / l, c[2] / l); O.u.push(pd.u[(i / 3 + k) * 2], pd.u[(i / 3 + k) * 2 + 1]); }
       }
       pd.v = O.v; pd.u = O.u; pd.n = O.n; pd.xl = O.xl; pd.skip = skip;
     } else {   // линии плиты — по её прежней форме: обрезка рвёт границы внутренних треугольников, они вылезали косыми чертами
-      const c = clipped.get(pd); pd.ev = pd.v; pd.v = c.v; pd.u = c.u; pd.skip = skipF;
+      const c = clipped.get(pd); pd.ev = pd.v; pd.v = c.v; pd.u = c.u; pd.skip = skipF; pd.trim = trim;
     }
   }
   KR.segs += good.length; KR.parts++;
@@ -480,7 +640,10 @@ function partEdges(g, deg, slivers, pd) {
   const skipOn = (i, S) => { const d = S[1].map((x, q) => x - S[0][q]), l = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]; if (l < 1e-9) return false;
     const w = [pos[i] - S[0][0], pos[i + 1] - S[0][1], pos[i + 2] - S[0][2]], t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / l;
     return t > -0.01 && t < 1.01 && Math.hypot(w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t) < 0.06; };
-  const skipped = (a, b) => pd && pd.skip && pd.skip.some(S => skipOn(a, S) && skipOn(b, S));
+  const skL = pd && pd.skip ? pd.skip.filter(S => !S.P) : [], skC = pd && pd.skip ? pd.skip.filter(S => S.P) : [];
+  const skipped = (a, b) => skL.some(S => skipOn(a, S) && skipOn(b, S));
+  // угол двух скруглённых кромок: точка в пределах толщины одной и радиуса от торца
+  const inC = (i, S) => { const w = [pos[i] - S.P[0], pos[i + 1] - S.P[1], pos[i + 2] - S.P[2]], q = V => w[0] * V[0] + w[1] * V[1] + w[2] * V[2], d = q(S.D), e = q(S.E) - d * S.k; return d > -0.02 && d < S.d && e > -0.02 && e < S.e; };
   const key = i => Math.round(pos[i] * 1e4) + ',' + Math.round(pos[i + 1] * 1e4) + ',' + Math.round(pos[i + 2] * 1e4);
   const E = new Map(), out = [], thin = [];
   const v = i => [pos[i], pos[i + 1], pos[i + 2]];
@@ -518,7 +681,18 @@ function partEdges(g, deg, slivers, pd) {
     // (19.11, трибуна 002_11: задняя стенка с вырезом под розетку — косые черты от выреза к углам, у черты 4 треугольника)
     if (draw && fs.length > 2 && fs.every(g => Math.abs(dot(g.tri.n, f.tri.n)) > 0.9995)) draw = false;
     if (draw && fs.length === 1 && skipped(f.a, f.b)) draw = false;
-    if (draw) out.push(pos[f.a], pos[f.a + 1], pos[f.a + 2], pos[f.b], pos[f.b + 1], pos[f.b + 2]);
+    if (draw && skC.length && skC.some(S => inC(f.a, S) && inC(f.b, S))) draw = false;
+    if (draw) {
+      let A = v(f.a), B = v(f.b);
+      // линия плиты под углом, который занимает толстая кромка, — короче на этот угол (S: угол → где кончается кромка)
+      if (pd && pd.trim) for (const S of pd.trim) for (const sw of [false, true]) {
+        const X = sw ? B : A, Y = sw ? A : B; if (Math.hypot(...sub(X, S[0])) > 0.1) continue;
+        const d = sub(Y, X), l = Math.hypot(...d), w = sub(S[1], X), t = dot(w, d) / l;
+        if (t < 0.01 || t > l || Math.hypot(...crs(w, d)) / l > 0.06) continue;
+        if (sw) B = S[1]; else A = S[1];
+      }
+      out.push(...A, ...B);
+    }
   }
   if (pd && pd.xl) out.push(...pd.xl);
   const eg = new THREE.BufferGeometry();
@@ -1338,7 +1512,7 @@ function paint() {
   parts.forEach((p, i) => {
     for (const m of p.meshes) {
       if (drawOn && m.userData.mat) { if (!m.userData.glass) m.material = on.has(i) ? DRAW_SEL : DRAW_MAT; continue; }
-      if (i === findHi || p.noteOn) continue;              // найденная поиском / с заметкой — свой сплошной цвет (findLook, noteLook)
+      if (isFound(i) || p.noteOn) continue;              // найденная поиском / с заметкой — свой сплошной цвет (findLook, noteLook)
       if (m.userData.led && LED.on) continue;              // горящая лента — своим светом
       m.material.emissive.setHex(on.has(i) ? 0x2b6cb0 : 0x000000);
       m.material.emissiveIntensity = on.has(i) ? 0.45 : 0;
@@ -1362,15 +1536,17 @@ function paint() {
   const one = !selMany.length && !selOne.length ? (selNode === null ? selSet[0] : -1) : -1;
   const url = one >= 0 ? linkOf(one) : (selNode !== null && !selMany.length && !selOne.length ? nodeLink(selNode) : '');
   const canPd = one >= 0 && (parts[one].kind === 'p' || parts[one].kind === 'b');   // панель и профиль (вырезы в профиле, 30.10)
-  d.innerHTML = '<b></b><small></small><div class="chain"></div><div class="cbtn"><button>сховати</button><button>тільки це</button>' +
-    (TOUCH ? '<button class="add' + (addMode ? ' on' : '') + '">＋ додати</button>' : '') +
-    (canPd ? '<button class="pd">' + ICON.sheet + '<span>креслення</span></button>' : '') +
-    (url ? '<button class="url">' + ICON.link + '<span>сайт</span></button>' : '') + '</div>';
+  d.innerHTML = '<b></b><small></small><div class="chain"></div><div class="cbtn">' + (TOUCH ? '<button title="сховати">' + ICON.hide + '</button><button title="тільки це">' + ICON.only + '</button>' : '<button>сховати</button><button>тільки це</button>') +
+    (TOUCH ? '<button title="додати до вибраного" class="add' + (addMode ? ' on' : '') + '">' + ICON.plus + '</button>' : '') +
+    (canPd ? '<button title="креслення" class="pd">' + ICON.sheet + '<span>креслення</span></button>' : '') +
+    (url ? '<button title="сайт" class="url">' + ICON.link + '<span>сайт</span></button>' : '') + '</div>';
   d.children[0].textContent = title || '(без назви)';
   d.children[1].textContent = sub || '';
+  // телефон: карточка низкая — номер в строке названия, материал одной строкой, касание по нему раскрывает (Алексей 21.12)
+  if (TOUCH && one >= 0) { d.children[0].textContent = (title || '(без назви)') + num(parts[one].d); d.children[1].style.display = 'none'; }
   // материал детали одной строкой: «ДСП 18 мм · Кроношпан K003 PW Дуб Крафт золотой» + краска (Алексей 10.12: менеджеры
   // спрашивают «это ДСП или МДФ, какой цвет», а в карточке не было ничего)
-  if (one >= 0) { const t = matLine(one); if (t) { const el = document.createElement('div'); el.className = 'mt'; el.textContent = t; d.insertBefore(el, d.children[2]); } }
+  if (one >= 0) { const t = matLine(one); if (t) { const el = document.createElement('div'); el.className = 'mt'; el.textContent = t; if (TOUCH) el.onclick = e => { e.stopPropagation(); el.classList.toggle('open'); placeTools(); }; d.insertBefore(el, d.children[2]); } }
   // облицована по пласти (сэндвич, сращивание): толщина по слоям и их материалы (выгрузка с 30.10, od.ly снизу вверх)
   const ly = one >= 0 && M.objs[one].ly;
   if (ly && ly.length > 1) {
@@ -1403,7 +1579,7 @@ function paint() {
   const bs = d.querySelectorAll('.cbtn button');
   bs[0].onclick = () => hideSel();
   bs[1].onclick = () => { isolateSel(); clearSel(); fitVisible(); };
-  zvCardBtn(d);
+  zvCardBtn(d); const bz = d.querySelector('.zvc'); if (bz) bz.title = 'зауваження';
   const ba = d.querySelector('.cbtn .add'); if (ba) ba.onclick = e => { e.stopPropagation(); addMode = !addMode; ba.classList.toggle('on', addMode); };
   const bp = d.querySelector('.cbtn .pd'); if (bp) bp.onclick = e => { e.stopPropagation(); pdOpen(one); };
   const bu = d.querySelector('.cbtn .url'); if (bu) bu.onclick = e => { e.stopPropagation(); window.open(url, '_blank', 'noopener'); };
@@ -2406,6 +2582,63 @@ function isFramed(P, mids) {
     return col.length && col[0].y0 <= mids[0].y + 30 && reach >= mids[1].y - 30;
   });
 }
+// Контур пола (Алексей 22.12, 061_4: у стены слева от входа лицо смотрело наружу, а пол заходил за стены): линии пола сцепляются
+// концами в цепочку, комната — внутри неё. Лицо стены — по обходу контура, а не «к середине комнаты» (в комнате с выступом середина
+// бывает по другую сторону стены). Верим контуру, только если одна цепочка держит почти все линии, не пересекает себя и занимает
+// не меньше половины габарита; иначе null — стены и пол по-старому. gap — незамкнутое место (дверь или незамеренная сторона).
+function roomOutline(floor) {
+  const J = 30, D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), S = floor.map(s => [[s.A.x, s.A.z], [s.B.x, s.B.z]]);
+  const left = new Set(S.keys()), len = i => D(S[i][0], S[i][1]), all = S.reduce((q, _, i) => q + len(i), 0);
+  let best = null;
+  while (left.size) {
+    const i0 = [...left][0]; left.delete(i0);
+    const pts = S[i0].slice(), own = [[i0, 1]];
+    for (const front of [false, true]) for (;;) {
+      const e = front ? pts[0] : pts[pts.length - 1]; let b = null, bd = J;
+      for (const k of left) for (const w of [0, 1]) { const d = D(S[k][w], e); if (d < bd) { bd = d; b = [k, S[k][1 - w], w ? -1 : 1]; } }
+      if (!b) break; left.delete(b[0]);
+      if (front) { pts.unshift(b[1]); own.push([b[0], -b[2]]); } else { pts.push(b[1]); own.push([b[0], b[2]]); }
+    }
+    const L = own.reduce((q, o) => q + len(o[0]), 0); if (!best || L > best.L) best = { pts, own, L };
+  }
+  if (!best || best.L < all * 0.85 || best.pts.length < 4) return null;
+  const pts = best.pts, a = pts[0], b = pts[pts.length - 1], gap = D(a, b); if (gap < J) pts.pop();
+  const n = pts.length, cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  if (n < 3) return null;
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    if (!i && j === n - 1) continue;
+    const p = pts[i], q = pts[i + 1], r = pts[j], s = pts[(j + 1) % n];
+    if (cr(p, q, r) * cr(p, q, s) < 0 && cr(r, s, p) * cr(r, s, q) < 0) return null;
+  }
+  let ar = 0; for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; ar += (p[0] * q[1] - q[0] * p[1]) / 2; }
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  if (Math.abs(ar) < 0.5 * (Math.max(...xs) - Math.min(...xs)) * (Math.max(...zs) - Math.min(...zs))) return null;
+  const sg = Math.sign(ar), inn = new Map();   // отрезок пола → направление в комнату
+  for (const [i, w] of best.own) { const dx = (S[i][1][0] - S[i][0][0]) * w * sg, dz = (S[i][1][1] - S[i][0][1]) * w * sg; inn.set(floor[i], new THREE.Vector3(-dz, 0, dx).normalize()); }
+  return { pts, a, b, gap: gap < J ? 0 : gap, door: gap <= 1800 && gap * gap * 1.3 < Math.abs(ar), sg, inn };
+}
+// куски пола (выпуклые, [[x, z]]): комната внутри контура; дальше незамкнутого места — дверь: полоса в её ширину,
+// незамеренная сторона (шире 1,8 м или широкая против самой комнаты — замерена одна ниша, 059_2): всё, что за ней, как раньше
+function floorPieces(O, x0, x1, z0, z1) {
+  const res = THREE.ShapeUtils.triangulateShape(O.pts.map(p => new THREE.Vector2(p[0], p[1])), []).map(t => t.map(i => O.pts[i]));
+  if (O.gap) {
+    const u = [(O.b[0] - O.a[0]) / O.gap, (O.b[1] - O.a[1]) / O.gap], al = p => (p[0] - O.a[0]) * u[0] + (p[1] - O.a[1]) * u[1];
+    // замыкающий отрезок идёт b → a: комната от него по ту же сторону, что и от остальных
+    const inside = p => (-(p[0] - O.a[0]) * u[1] + (p[1] - O.a[1]) * u[0]) * -O.sg;
+    let q = clipLin([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], inside);
+    if (O.door) { q = clipLin(q, p => -al(p)); q = clipLin(q, p => al(p) - O.gap); }
+    if (q.length > 2) res.push(q);
+    // открытая сторона: за габаритом замера комната во всю ширину (059_2 — вдоль стеллажа оставался клин без пола)
+    if (!O.door) {
+      const nx = -u[1] * O.sg, nz = u[0] * O.sg, xs = O.pts.map(p => p[0]), zs = O.pts.map(p => p[1]);   // наружу из комнаты
+      const X = nx > 0 ? Math.max(...xs) : Math.min(...xs), Z = nz > 0 ? Math.max(...zs) : Math.min(...zs), sx = Math.sign(nx), sz = Math.sign(nz);
+      let r = clipLin([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], p => -inside(p));   // куски не должны перекрываться: пол полупрозрачный
+      if (Math.abs(nx) > 0.3) { const e = clipLin(r, p => (X - p[0]) * sx); if (e.length > 2) res.push(e); r = clipLin(r, p => (p[0] - X) * sx); }
+      if (Math.abs(nz) > 0.3) { const e = clipLin(r, p => (Z - p[1]) * sz); if (e.length > 2) res.push(e); }
+    }
+  }
+  return res;
+}
 function buildRoom() {
   // линии по слоям помещения: выгрузка с 21.11 называет их сама (rooml — видимые слои со снятыми галками «учитывать в…»,
   // у коллег слой помещения назван по-своему); старые страницы — по имени («Слой 0», «Слой 0_1»…)
@@ -2436,6 +2669,7 @@ function buildRoom() {
     const cen = new THREE.Vector3(); let wsum = 0;
     for (const s of floor) { const L = s.A.distanceTo(s.B); cen.addScaledVector(s.A.clone().add(s.B).multiplyScalar(0.5), L); wsum += L; }
     cen.divideScalar(wsum || 1);
+    const OUTL = roomOutline(floor); (ROOM.outl = ROOM.outl || []).push(OUTL ? Math.round(OUTL.gap) : null);
     const addQuad = (P0, P1, P2, P3, kind, inward) => {   // четырёхугольник, нормаль — к inward
       const n = P1.clone().sub(P0).cross(P3.clone().sub(P0)).normalize();
       let q = [P0, P1, P2, P3]; if (inward && n.dot(inward) < 0) q = [P0, P3, P2, P1];
@@ -2473,7 +2707,7 @@ function buildRoom() {
         if (Math.abs(P.d.dot(d)) < 0.995 || offOf(P, s.A) > 40 || offOf(P, s.B) > 40) continue;
         const u0 = s.A.clone().setY(0).sub(P.o).dot(P.d), u1 = s.B.clone().setY(0).sub(P.o).dot(P.d);
         const ym = (s.A.y + s.B.y) / 2;
-        P.lines.push({ u0: Math.min(u0, u1), u1: Math.max(u0, u1), y: ym, floor: floor.includes(s), kind: s.kind, low: s.kind === 'red' && Math.abs(ym - fy) < 80 });
+        P.lines.push({ u0: Math.min(u0, u1), u1: Math.max(u0, u1), y: ym, floor: floor.includes(s), inn: OUTL ? OUTL.inn.get(s) : undefined, kind: s.kind, low: s.kind === 'red' && Math.abs(ym - fy) < 80 });
       }
     }
     let cyAll = fy + 2500, gotTop = false;
@@ -2492,8 +2726,8 @@ function buildRoom() {
       if (softLayer) break;
       const us = [...new Set(P.lines.flatMap(l => [Math.round(l.u0), Math.round(l.u1)]))].sort((a, b) => a - b);
       const mid = P.o.clone().addScaledVector(P.d, ((us[0] || 0) + (us[us.length - 1] || 0)) / 2).setY(fy), nIn = cen.clone().setY(fy).sub(mid);
-      const perp = new THREE.Vector3(-P.d.z, 0, P.d.x), inward = perp.multiplyScalar(Math.sign(perp.dot(nIn)) || 1);
-      const tri = [];
+      const perp = new THREE.Vector3(-P.d.z, 0, P.d.x), sgCen = Math.sign(perp.dot(nIn)) || 1;
+      let inward = perp.clone().multiplyScalar(sgCen), tri = [];
       // скаты над куском стены ua…ub: высота ската вдоль стены — прямая y = a + b·u
       const roofsOver = (ua, ub) => roofs.filter(R => roofNear(R, P.o.clone().addScaledVector(P.d, (ua + ub) / 2)))
         .map(R => { const y = u => roofY(R, P.o.clone().addScaledVector(P.d, u)); const a = y(0); return { a, b: y(1) - a }; });
@@ -2523,15 +2757,29 @@ function buildRoom() {
         }
         // под скатом стена доходит до ската (обрежет quad), горизонтальные линии ниже — проёмы, если это рамка
         const rt = roofTop(ua, ub); if (rt !== null && (top === null || rt > top)) top = rt;
-        cells.push({ ua, ub, onFloor: cov.some(l => l.floor), onRed: cov.some(l => l.low), hs, top, rawTop });
+        cells.push({ ua, ub, onFloor: cov.some(l => l.floor), onRed: cov.some(l => l.low), hs, top, rawTop, own: top !== null, sg: ((cov.find(l => l.inn) || {}).inn || null) });
       }
       cells.forEach((c, k) => {
         if (c.top !== null) return;
         const L = cells.slice(0, k).reverse().find(x => x.top !== null), R = cells.slice(k + 1).find(x => x.top !== null);
         c.top = Math.max(L ? L.top : -1e9, R ? R.top : -1e9); if (c.top < -1e8) c.top = null;
       });
+      // куски без своей линии потолка (высота взята у соседнего) — рисуются, но для «перевірки відкривання» не стена: контур пола
+      // закрывает устье ниши, и «стена» вставала поперёк шкафа (061_3: ящики «впирались» на 33 мм)
+      // лицо куска — по контуру пола под ним; над дверью (пола нет) — как у соседнего куска; контура нет — к середине комнаты
+      for (const c of cells) c.sg = c.sg ? (Math.sign(perp.dot(c.sg)) || sgCen) : 0;
+      const sgKnown = cells.filter(c => c.sg);
+      for (const c of cells) if (!c.sg) { let b = null, bd = 1e9; for (const q of sgKnown) { const d = Math.max(q.ua - c.ub, c.ua - q.ub); if (d < bd) { bd = d; b = q; } } c.sg2 = b ? b.sg : sgCen; }
+      for (const c of cells) if (!c.sg) c.sg = c.sg2;
+      for (const side of [...new Set(cells.map(c => c.sg))]) {   // на одной прямой бывают стены лицом в разные стороны — отдельными поверхностями
+      inward = perp.clone().multiplyScalar(side); tri = []; P.wins = [];
+      const weak = [];
       for (const c of cells) {
+        if (c.sg !== side) continue;
         if (c.top === null) continue;
+        if (!c.own && c.ub - c.ua > 60) weak.push({ from: tri.length, ua: c.ua, ub: c.ub });
+        else if (weak.length && weak[weak.length - 1].to === undefined) weak[weak.length - 1].to = tri.length;
+        if (weak.length > 1 && weak[weak.length - 2].to === undefined) weak[weak.length - 2].to = tri.length;
         // проёмы — только по чёрным линиям: красная коробочка коммуникаций под окном (030_6, 72…116 мм) давала «проём» вместо окна
         const { ua, ub } = c; let top = c.top, mids = c.hs.filter(l => l.y < top - 5 && l.kind === 'black');
         const midsRaw = c.rawTop === null ? mids : c.hs.filter(l => l.y < c.rawTop - 5 && l.kind === 'black');
@@ -2554,7 +2802,7 @@ function buildRoom() {
       if (!tri.length) continue;
       const g = new THREE.BufferGeometry().setFromPoints(tri); g.computeVertexNormals();
       const m = new THREE.Mesh(g, ROOM_MAT.wall); m.renderOrder = -1; grp.add(m);
-      ROOM.surfs.push({ m, kind: 'wall', n: inward.clone().normalize(), p: P.o.clone().setY(fy), g: grp });
+      ROOM.surfs.push({ m, kind: 'wall', n: inward.clone().normalize(), p: P.o.clone().setY(fy), g: grp, weak });
       // откосы окна (Алексей 30.10: «откосы тоже создают свою плоскость»): глубина — по линиям ниши поперёк стены, начатым у
       // стены в пределах проёма (030_6: 195 мм до окна); низ, верх и бок, у которого есть такая линия (окно в угол — без бока)
       const wins = [];
@@ -2587,6 +2835,7 @@ function buildRoom() {
           if (!deep.some(x => Math.abs(x.u - ue) < 40)) continue;                                                       // бок — только с линией
           rv([at(ue, 0, w.y0), at(ue, D, w.y0), at(ue, D, w.y1), at(ue, 0, w.y1)], P.d.clone().multiplyScalar(sgn));
         }
+      }
       }
     }
     for (const s of floor) { pb.expandByPoint(s.A); pb.expandByPoint(s.B); }
@@ -2630,8 +2879,20 @@ function buildRoom() {
       const alpha = (x, z) => 0.36 * (open.x0 ? sm((x - x0) / fe.x0) : 1) * (open.x1 ? sm((x1 - x) / fe.x1) : 1) * (open.z0 ? sm((z - z0) / fe.z0) : 1) * (open.z1 ? sm((z1 - z) / fe.z1) : 1);
       const P = (i, j) => [x0 + W * i / N, z0 + D * j / N];
       const c3 = new THREE.Color(0xb9c0c8);
+      const pieces = OUTL ? floorPieces(OUTL, x0, x1, z0, z1) : null;   // пол — только там, где он есть (22.12)
       for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
         const q = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)];
+        if (pieces) {
+          for (const pc of pieces) {
+            let r = pc; const [ax, az] = q[0], [bx, bz] = q[2];
+            r = clipLin(r, p => ax - p[0]); r = clipLin(r, p => p[0] - bx); r = clipLin(r, p => az - p[1]); r = clipLin(r, p => p[1] - bz);
+            if (r.length < 3) continue;
+            let s2 = 0; for (let k = 0; k < r.length; k++) { const a = r[k], b = r[(k + 1) % r.length]; s2 += a[0] * b[1] - b[0] * a[1]; }
+            if (Math.abs(s2) < 1) continue; if (s2 > 0) r = r.slice().reverse();                 // лицом вверх
+            for (let k = 1; k + 1 < r.length; k++) for (const p of [r[0], r[k], r[k + 1]]) { pos.push(p[0], fy, p[1]); col.push(c3.r, c3.g, c3.b, alpha(p[0], p[1])); }
+          }
+          continue;
+        }
         for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(q[k][0], fy, q[k][1]); col.push(c3.r, c3.g, c3.b, alpha(q[k][0], q[k][1])); }   // лицом вверх
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
@@ -3621,7 +3882,7 @@ addEventListener('resize', () => { rend.setSize(innerWidth, innerHeight); layout
 function mode(m) {
   if (drawOn) return;                                       // в кресленні материалы свои, показ не переключается
   curMode = m;
-  for (const p of parts) if (p !== parts[findHi] && !p.noteOn) for (const x of p.meshes) {
+  for (const p of parts) if (!isFound(p.i) && !p.noteOn) for (const x of p.meshes) {
     const mt = x.material, b = mt.userData.base || mt;   // стекло остаётся прозрачным и в обычном режиме
     // «линии»: детали не рисуются, но закрывают собой то, что за ними (для светлых скрытых линий);
     // чуть отодвинуты вглубь, чтобы рёбра на их же поверхности считались видимыми
@@ -3688,12 +3949,12 @@ function monoApply(on) {
 // Найденная поиском деталь (Алексей 30.10: «блеклая, непонятно где»): модель — полупрозрачно, деталь — сплошной оранжевой,
 // без света (свет у сцены яркий — светлая деталь и так почти белая, подкраска в ней тонула) и видна сквозь остальные.
 // Сняли выделение / выбрали другое — прежний вид и материалы возвращаются.
-let findHi = -1, findPrev = 1;
+let findHi = -1, findPrev = 1, findMore = [];   // findMore — остальные найденные по размеру, светятся вместе с findHi
+const isFound = i => i === findHi || findMore.includes(i);
 // «прозрачная» с непрозрачностью 1 — чтобы рисовалась последней, поверх полупрозрачных (иначе они её выбеливали)
 const FIND_MAT = new THREE.MeshBasicMaterial({ color: 0xff5a00, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 1 });
 function findLook(on) {
-  const p = parts[findHi]; if (!p) return;
-  for (const x of p.meshes) {
+  for (const p of [findHi, ...findMore].map(i => parts[i]).filter(Boolean)) for (const x of p.meshes) {
     if (on) { if (!x.userData.findMat) x.userData.findMat = x.material; x.material = FIND_MAT; x.renderOrder = 20; }
     else if (x.userData.findMat) { x.material = x.userData.findMat; delete x.userData.findMat; x.renderOrder = 0; }
   }
@@ -3701,7 +3962,7 @@ function findLook(on) {
 }
 function findOff() {
   if (findHi < 0) return;
-  findLook(false); findHi = -1; mode(findPrev);
+  findLook(false); findHi = -1; findMore = []; mode(findPrev);
 }
 // Заметки конструктора (Алексей 30.11): поле «Заметки» детали / сборочной единицы / проекта из Базиса. Кнопка спрятана в
 // окошке «вигляд» (заказчик туда не полезет, монтажнику показать) — пункт есть, только если в выгрузке заметки есть.
@@ -3805,20 +4066,20 @@ function wireIcons() {
   }
   // телефон: подержал палец на кнопке — всплыла подпись, нажатие при этом не срабатывает
   if (!TOUCH) return;
-  const bar = $('bar'); let t = null, shownOn = null;
+  for (const bar of [$('bar'), $('card')]) { let t = null, shownOn = null;
   bar.addEventListener('pointerdown', e => {
     const b = e.target.closest('button'); if (!b || !b.title || b.id === 'bDims') return;
     clearTimeout(t); t = setTimeout(() => { shownOn = b; tip(b); }, 450);
   });
   const stop = () => clearTimeout(t);
   bar.addEventListener('pointerup', stop); bar.addEventListener('pointercancel', stop); bar.addEventListener('pointerleave', stop);
-  bar.addEventListener('click', e => { if (shownOn && e.target.closest('button') === shownOn) { e.stopPropagation(); e.preventDefault(); } shownOn = null; }, true);
+  bar.addEventListener('click', e => { if (shownOn && e.target.closest('button') === shownOn) { e.stopPropagation(); e.preventDefault(); } shownOn = null; }, true); }
 }
 function tip(b) {
   let el = $('tip'); if (!el) { el = document.createElement('div'); el.id = 'tip'; document.body.appendChild(el); }
   el.textContent = b.title; el.style.display = 'block';
   const r = b.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
-  const x = r.left + r.width / 2 - w / 2, y = r.top - h - 8;   // значки внизу — подпись над кнопкой
+  const x = r.left + r.width / 2 - w / 2, y = r.top - h - 8 < 6 ? r.bottom + 8 : r.top - h - 8;   // значки внизу — подпись над кнопкой, карточка вверху — под ней
   el.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px'; el.style.top = Math.max(6, y) + 'px';
   clearTimeout(tip.t); tip.t = setTimeout(() => { el.style.display = 'none'; }, 1600);
 }
@@ -4210,7 +4471,7 @@ function cutApply(i, r) {
     g.computeBoundingBox();
     const m = new THREE.Mesh(g, mt); m.userData.idx = i; p.g.add(m); p.meshes.push(m); picks.push(m);
     if (p.noteOn) { m.userData.noteMat = mt; m.material = NOTE_MAT; m.renderOrder = 19; }
-    else if (i === findHi) { m.userData.findMat = mt; m.material = FIND_MAT; m.renderOrder = 20; }
+    else if (isFound(i)) { m.userData.findMat = mt; m.material = FIND_MAT; m.renderOrder = 20; }
   }
   for (const m of old) m.geometry.dispose();
   pdHwMemo.delete(i); pdHwEdgeMemo.delete(i);
@@ -4696,7 +4957,7 @@ function goPart(i) {
   const p = parts[i];
   if (hideFac && p.isDoor) { hideFac = false; setOn('bFac', false); applyVis(); }
   if (!effVisible(p)) showAll();
-  if (findHi >= 0 && findHi !== i) findOff();
+  if (findHi >= 0 && (findHi !== i || findMore.length)) findOff();
   if (findHi < 0) findPrev = curMode;
   findHi = i;
   mode(2); findLook(true);
@@ -4706,18 +4967,88 @@ function goPart(i) {
   b.expandByScalar(Math.max(250, Math.max(sz.x, sz.y, sz.z) * 0.35));
   fitBox(b);
 }
+// ---------------- поиск по размеру и материалу (монтажники 050, 28.12) ----------------
+// Деталь без этикетки: намерил рулеткой одну или две стороны, порядок любой, допуск 3 мм. Сравниваются все три стороны детали.
+// Размер — по самой детали в её осях; метки крепежа на пласти не считаются (выступают за край на 1 мм). Фурнитура не ищется.
+const FIND_TOL = 3, FIND_TOL_T = 1; let findSz = null;   // толщина строже: 16 и 18 — разные плиты, 18 со шпоном = 18,4
+function partSizes() {
+  if (findSz) return findSz;
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+  findSz = parts.map((p, i) => {
+    const od = M.objs[i]; if (!od || !(p.kind === 'p' || p.kind === 'b') || !p.meshes.length) return null;
+    p.g.updateMatrixWorld(true);
+    let G = p.meshes.filter(m => !m.userData.mark).map(m => m.geometry.attributes.position); if (!G.length) return null;
+    const n = od.nz ? unit(od.nz) : null; let U = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const ext = (pos, u) => { let lo = Infinity, hi = -Infinity; for (let k = 0; k < pos.count; k++) { const t = pos.getX(k) * u[0] + pos.getY(k) * u[1] + pos.getZ(k) * u[2]; if (t < lo) lo = t; if (t > hi) hi = t; } return [lo, hi]; };
+    if (n) {
+      const thick = G.filter(q => { const [lo, hi] = ext(q, n); return hi - lo > 0.2; }); if (thick.length) G = thick;   // плоские куски — тоже метки
+      if (Math.max(...n.map(Math.abs)) < 0.9999 || od.ax) {                      // косая деталь: ось — вдоль самого длинного ребра
+        let best = 0, dir = null;
+        for (const q of G) for (let k = 0; k + 2 < q.count; k += 3) for (const [s, t] of [[0, 1], [1, 2], [2, 0]]) {
+          const e = [q.getX(k + t) - q.getX(k + s), q.getY(k + t) - q.getY(k + s), q.getZ(k + t) - q.getZ(k + s)], l = Math.hypot(...e);
+          if (l < 1 || Math.abs(dot(e, n)) > 0.01 * l) continue;
+          const w = l + (Math.max(...e.map(Math.abs)) > 0.9999 * l ? 1e6 : 0); if (w > best) { best = w; dir = unit(e); }
+        }
+        if (dir) U = [dir, [n[1] * dir[2] - n[2] * dir[1], n[2] * dir[0] - n[0] * dir[2], n[0] * dir[1] - n[1] * dir[0]], n];
+      }
+    }
+    return U.map(u => { let lo = Infinity, hi = -Infinity; for (const q of G) { const r = ext(q, u); lo = Math.min(lo, r[0]); hi = Math.max(hi, r[1]); } return hi - lo; }).sort((x, y) => y - x);
+  });
+  return findSz;
+}
+const matName = i => { const od = M.objs[i]; return od && od.mn !== undefined && M.mnames ? matClean(M.mnames[od.mn]) : ''; };
+const matGroup = s => (/^[^\s\d]+/.exec(s.replace(/^\[[^\]]*\]\s*/, '')) || [''])[0].toLowerCase();
+// want — одна или две стороны; th — толщина (наименьшая сторона), 0 — любая; mat: '' — любой, 'g:шпон' — все с этим первым словом, 'm:имя' — один материал. Ближайшие по размеру — первыми
+function findBySize(want, mat, th) {
+  const S = partSizes(), out = [];
+  S.forEach((s, i) => {
+    if (!s) return;
+    if (mat) { const nm = matName(i); if (mat[0] === 'g' ? matGroup(nm) !== mat.slice(2) : nm !== mat.slice(2)) return; }
+    if (th && Math.abs(s[2] - th) > FIND_TOL_T + 0.05) return;
+    let err = 0;
+    if (want.length === 1) err = Math.min(...s.map(x => Math.abs(x - want[0])));
+    else if (want.length === 2) { err = Infinity; for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) if (x !== y) err = Math.min(err, Math.max(Math.abs(s[x] - want[0]), Math.abs(s[y] - want[1]))); }
+    if (err <= FIND_TOL + 0.05) out.push([err, i]);
+  });
+  return out.sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[1]);
+}
+// показать все найденные сразу: модель полупрозрачная, они оранжевые, вид — на все
+function showFound(hit) {
+  if (NOTE.on) noteSet(false);
+  if (selSet.length) clearSel();
+  findOff(); if (!hit.length) return;
+  if (hideFac && hit.some(i => parts[i].isDoor)) { hideFac = false; setOn('bFac', false); applyVis(); }
+  if (hit.some(i => !effVisible(parts[i]))) showAll();
+  findPrev = curMode; findHi = hit[0]; findMore = hit.slice(1);
+  mode(2); findLook(true);
+  const b = new THREE.Box3(); for (const i of hit) b.expandByObject(parts[i].g);
+  b.expandByScalar(600); fitBox(b);
+}
 function wireFind() {
-  const box = $('nfind'), q = $('nq'), res = $('nres'), x = $('nx'); let t = null;
+  const box = $('nfind'), q = $('nq'), na = $('na'), nb = $('nb'), nt = $('nt'), nm = $('nm'), res = $('nres'), x = $('nx'); let t = null;
   x.innerHTML = ICON.x; x.title = 'закрити пошук';
-  const close = () => { clearTimeout(t); box.classList.remove('show'); q.blur(); setOn('bFind', false); };
+  const close = () => { clearTimeout(t); box.classList.remove('show'); for (const e of [q, na, nb, nt, nm]) e.blur(); setOn('bFind', false); };
+  const mats = () => {
+    if (nm.options.length) return;
+    const cnt = {}, grp = {}; parts.forEach((p, i) => { if (p.kind !== 'p' && p.kind !== 'b') return; const s = matName(i); if (s) cnt[s] = (cnt[s] || 0) + 1; });
+    for (const s in cnt) { const g = matGroup(s); if (g) (grp[g] = grp[g] || []).push(s); }
+    const add = (v, s) => { const o = document.createElement('option'); o.value = v; o.textContent = s; nm.appendChild(o); };
+    add('', 'будь-який матеріал');
+    for (const g of Object.keys(grp).filter(g => grp[g].length > 1).sort()) add('g:' + g, g + ' — усі (' + grp[g].reduce((s, k) => s + cnt[k], 0) + ')');
+    for (const s of Object.keys(cnt).sort((c, d) => c.localeCompare(d, 'uk'))) add('m:' + s, s + ' (' + cnt[s] + ')');
+  };
+  const bySize = () => na.value.trim() || nb.value.trim() || nt.value.trim() || nm.value;
   $('bFind').onclick = e => {
     e.stopPropagation();
     if (box.classList.contains('show')) { close(); return; }
-    closePop(); placeFind(); box.classList.add('show'); setOn('bFind', true);
-    q.value = ''; res.replaceChildren(); q.focus();
+    closePop(); mats(); placeFind(); box.classList.add('show'); setOn('bFind', true);
+    q.value = '';
+    if (!bySize()) { res.replaceChildren(); q.focus(); }                     // поиск по размеру остаётся со списком — смотреть найденные по очереди
   };
   x.onclick = close;
   const msg = text => { const m = document.createElement('div'); m.className = 'nmsg'; m.textContent = text; res.appendChild(m); };
+  const row = (i, title, sub) => { const r = document.createElement('div'); r.className = 'nrow'; r.innerHTML = '<b></b><span></span>'; r.children[0].textContent = title; r.children[1].textContent = sub; r.onclick = e => { e.stopPropagation(); goPart(i); close(); }; res.appendChild(r); return r; };
+  const top = (p, k) => p.v.length ? M.names[p.v[Math.max(0, p.v.length - k)]] : '';
   const run = () => {
     const s = q.value.trim(); res.replaceChildren();
     if (!s) return;
@@ -4725,20 +5056,37 @@ function wireFind() {
     const hit = findByNum(s);
     if (!hit.length) { msg('деталі з номером ' + s + ' немає'); return; }
     if (hit.length === 1) { goPart(hit[0]); close(); return; }
-    for (const i of hit.slice(0, 40)) {
-      const p = parts[i], r = document.createElement('div'); r.className = 'nrow';
-      const top = p.v.length ? M.names[p.v[Math.max(0, p.v.length - 2)]] : '';   // изделие под общим «Модель»
-      r.innerHTML = '<b></b><span></span>'; r.children[0].textContent = '№ ' + p.d; r.children[1].textContent = (p.n || '(без назви)') + (top ? ' · ' + top : '');
-      r.onclick = e => { e.stopPropagation(); goPart(i); close(); };
-      res.appendChild(r);
-    }
+    for (const i of hit.slice(0, 40)) row(i, '№ ' + parts[i].d, (parts[i].n || '(без назви)') + (top(parts[i], 2) ? ' · ' + top(parts[i], 2) : ''));   // изделие под общим «Модель»
     if (hit.length > 40) msg('ще ' + (hit.length - 40) + ' — уточніть номер');
   };
-  q.addEventListener('input', () => { clearTimeout(t); res.replaceChildren(); t = setTimeout(run, 700); });
-  q.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { clearTimeout(t); run(); } else if (e.key === 'Escape') close(); });
+  const runSize = () => {
+    res.replaceChildren();
+    const raw = [na.value, nb.value].map(s => s.trim()).filter(Boolean), num = s => parseFloat(s.replace(',', '.')), want = raw.map(num), ts = nt.value.trim(), th = ts ? num(ts) : 0;
+    if (!raw.length && !ts && !nm.value) { findOff(); return; }
+    if (want.some(n => !(n > 0)) || (ts && !(th > 0))) { msg('розмір — число в міліметрах'); return; }
+    const hit = findBySize(want, nm.value, th); showFound(hit);
+    if (!hit.length) { msg('такої деталі в цій моделі немає (допуск ' + FIND_TOL + ' мм' + (th ? ', товщина ' + FIND_TOL_T + ' мм' : '') + ')'); return; }
+    msg('знайдено: ' + hit.length);
+    for (const i of hit.slice(0, 60)) {
+      const p = parts[i], w = p.v.map(k => M.names[k]).reverse().slice(1, 4).join(' · ');
+      const r = row(i, partSizes()[i].map(fmtN).join(' × ') + (p.d ? '  № ' + p.d : ''), (p.n || '(без назви)') + (w ? ' · ' + w : ''));
+      const m = document.createElement('span'); m.textContent = matName(i); r.appendChild(m);
+    }
+    if (hit.length > 60) msg('у списку перші 60, підсвічені всі ' + hit.length + ' — уточніть розмір');
+  };
+  q.addEventListener('input', () => { clearTimeout(t); na.value = nb.value = nt.value = ''; nm.value = ''; res.replaceChildren(); t = setTimeout(run, 700); });
+  for (const e of [na, nb, nt]) e.addEventListener('input', () => { clearTimeout(t); q.value = ''; res.replaceChildren(); t = setTimeout(runSize, 900); });
+  nm.addEventListener('change', () => { clearTimeout(t); q.value = ''; runSize(); });
+  for (const e of [q, na, nb, nt, nm]) e.addEventListener('keydown', ev => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter' && e !== nm) { clearTimeout(t); if (e === q) run(); else { runSize(); e.blur(); } } else if (ev.key === 'Escape') close();
+  });
 }
 
 // ---------------- заметки конструктора (Алексей 30.11) ----------------
+// Одна мысль часто записана дважды — у детали и у её сборочной единицы (для печатных листов), слова чуть разные, начало строки
+// одно («Досверлить: …»). Показывается ОДНА — у детали; выбрана деталь или сборка — та же самая (Алексей 21.12). Слова сборки, если они
+// другие, — второй строкой той же заметки. Строки, которых у деталей внутри нет, остаются заметкой сборки.
 // Список: заметка проекта («загальне по замовленню»), заметки сборочных единиц и блоков, заметки деталей. Одинаковый текст
 // на одном и том же наборе деталей — один раз (блок-деталь бывает и узлом, и объектом).
 function noteBuild() {
@@ -4749,12 +5097,28 @@ function noteBuild() {
     L.push({ text, idx, title, kind, ref });
   };
   if (M.mnote) L.push({ text: M.mnote, idx: [], title: 'загальне по замовленню', kind: 'm' });
-  const nn = M.nnote || {};
+  const nn = M.nnote || {}, asm = [];
   for (const k in nn) {
     const id = +k, idx = partsUnder(id); if (!idx.length) continue;
-    add(nn[k], idx, (M.names[id] || '(без назви)') + (M.ndes && M.ndes[id] ? ' · № ' + M.ndes[id] : ''), 'n', id);
+    asm.push([nn[k], idx, (M.names[id] || '(без назви)') + (M.ndes && M.ndes[id] ? ' · № ' + M.ndes[id] : ''), 'n', id]);
   }
   parts.forEach((p, i) => { const t = M.objs[i] && M.objs[i].nt; if (t) add(t, [i], (p.n || '(без назви)') + (p.d ? ' · № ' + p.d : ''), 'p', i); });
+  const line = t => t.split('\n').map(x => x.trim()).filter(Boolean), norm = x => x.toLowerCase().replace(/ё/g, 'е').replace(/[\s.;,]+/g, ' ').trim();
+  const label = x => { const m = /^([^:]{4,40}):/.exec(x); return m ? norm(m[1]) : ''; };
+  let glued = 0;
+  for (const [text, idx, title, kind, ref] of asm.sort((a, b) => a[1].length - b[1].length)) {   // от мелких сборок к крупным
+    const set = new Set(idx), under = L.filter(n => n.idx.length && n.idx.every(i => set.has(i))), rest = [];
+    for (const x of line(text)) {
+      const same = under.filter(n => line(n.text).some(y => norm(y) === norm(x))), hit = same.length ? same : label(x) ? under.filter(n => line(n.text).some(y => label(y) === label(x))) : [];
+      if (!hit.length) { rest.push(x); continue; }
+      glued++;
+      for (const n of hit) { n.also = n.also || []; if (!n.also.includes(ref)) { n.also.push(ref); n.title += ' · ' + title; } }
+      if (!same.length) hit[0].text += '\n' + x;
+    }
+    if (rest.length) add(rest.join('\n'), idx, title, kind, ref);
+  }
+  if (glued) console.info('нотатки: рядків збірок, показаних разом з деталлю:', glued);
+  L.sort((a, b) => (a.kind === 'm' ? 0 : a.kind === 'n' ? 1 : 2) - (b.kind === 'm' ? 0 : b.kind === 'n' ? 1 : 2));
   NOTE.base = NOTE.list = L;
 }
 function noteLook(on) {
@@ -4804,7 +5168,7 @@ function notePick() {
   let best = -1, bn = 1e9;
   NOTE.list.forEach((n, k) => {
     if (!n.idx.length) return;
-    const hit = selNode !== null ? (n.kind === 'n' && n.ref === selNode) : n.idx.includes(selSet[0]);
+    const hit = selNode !== null ? ((n.kind === 'n' && n.ref === selNode) || (n.also && n.also.includes(selNode))) : n.idx.includes(selSet[0]);
     if (hit && n.idx.length < bn) { best = k; bn = n.idx.length; }
   });
   if (best >= 0 && best !== NOTE.cur) { NOTE.cur = best; noteRender(); const z = NOTE.list[best].z; if (z && z.voice) zvPlay(z); }
@@ -5121,6 +5485,9 @@ const HOD = { on: false, ran: false, list: [], cur: -1, all: true, prev: 1, unit
 const HOD_N = 36, HOD_TOL = 1, HOD_AJAR_DEG = 15, HOD_AJAR_MM = 60;
 const HOD_A = new THREE.MeshBasicMaterial({ color: 0xd61f1f, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 });
 const HOD_B = new THREE.MeshBasicMaterial({ color: 0xff8a00, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 });
+// стена, до которой достаёт дверь: полупрозрачная, чтобы за ней и перед ней было видно мебель
+const HOD_W = new THREE.MeshBasicMaterial({ color: 0xff8a00, side: THREE.DoubleSide, depthWrite: false, transparent: true, opacity: 0.4 });
+const HOD_WALL = { wall: 'стіну', tile: 'плитку', glass: 'скло' };
 // коробка детали в её собственных осях: панель — по своим точкам (они уже в осях модели), фурнитура — в осях формы + её матрица
 function hodSolid(i) {
   const p = parts[i], B = new THREE.Matrix4(), bx = new THREE.Box3();
@@ -5202,7 +5569,46 @@ function hodTriHit(A, tris, tb) {
   }
   return false;
 }
-function hodHit(A, f) { return f.tris ? hodTriHit(A, f.tris, f.tbox) : hodObbHit(A, f.obb); }
+// подвижная панель с вырезом — несколько коробок по её форме (061_8: задняя стенка ящика срезана уступом под стойку, а целая
+// коробка «цепляла»). Без выреза (лицо занимает почти всю коробку) или форма не читается — остаётся одной коробкой
+function hodSplit(s) {
+  if (parts[s.i].kind !== 'p' || !s.B.equals(new THREE.Matrix4())) return [s];
+  const lo = s.min.toArray(), hi = s.max.toArray(), d = lo.map((x, k) => hi[k] - x), n = d.indexOf(Math.min(...d)), [a, b] = [0, 1, 2].filter(k => k !== n);
+  const T = hodTris(s); let face = null, area = 0;
+  let nMax = -1e9; for (let k = n; k < T.length; k += 3) nMax = Math.max(nMax, T[k]);
+  face = [];
+  for (let k = 0; k < T.length; k += 9) {
+    if (Math.abs(T[k + n] - nMax) > 0.5 || Math.abs(T[k + 3 + n] - nMax) > 0.5 || Math.abs(T[k + 6 + n] - nMax) > 0.5) continue;
+    const t = [T[k + a], T[k + b], T[k + 3 + a], T[k + 3 + b], T[k + 6 + a], T[k + 6 + b]];
+    area += Math.abs((t[2] - t[0]) * (t[5] - t[1]) - (t[4] - t[0]) * (t[3] - t[1])) / 2; face.push(t);
+  }
+  const full = d[a] * d[b]; if (!face.length || area < 0.1 * full || area > 0.97 * full) return [s];
+  const cuts = (ax, off) => {                                   // границы клеток — по вершинам контура; их очень много (дуга) — ровной сеткой
+    const c = [...new Set(face.flatMap(t => [t[off], t[off + 2], t[off + 4]]).map(x => Math.round(x * 2) / 2))].filter(x => x > lo[ax] + 2 && x < hi[ax] - 2).sort((x, y) => x - y);
+    const r = [lo[ax]]; for (const x of c) if (x - r[r.length - 1] > 2) r.push(x); r.push(hi[ax]);
+    return r.length <= 40 ? r : Array.from({ length: 41 }, (_, k) => lo[ax] + d[ax] * k / 40);
+  };
+  const A = cuts(a, 0), B = cuts(b, 1);
+  const inside = (x, y) => face.some(t => { const f = (i, j) => (t[j] - t[i]) * (y - t[i + 1]) - (t[j + 1] - t[i + 1]) * (x - t[i]), p = f(0, 2), q = f(2, 4), r = f(4, 0); return (p >= 0 && q >= 0 && r >= 0) || (p <= 0 && q <= 0 && r <= 0); });
+  const out = []; let open = new Map();
+  for (let j = 0; j + 1 < B.length; j++) {
+    const runs = []; let st = -1;
+    for (let i = 0; i + 1 < A.length; i++) { const on = inside((A[i] + A[i + 1]) / 2, (B[j] + B[j + 1]) / 2); if (on && st < 0) st = i; if (st >= 0 && (!on || i + 2 === A.length)) { runs.push([st, on ? i + 1 : i]); st = -1; } }
+    const next = new Map();
+    for (const [p, q] of runs) { const key = p + '_' + q, o = open.get(key); if (o) { o.b1 = B[j + 1]; next.set(key, o); } else { const c = { a0: A[p], a1: A[q], b0: B[j], b1: B[j + 1] }; out.push(c); next.set(key, c); } }
+    open = next;
+  }
+  if (!out.length) return [s];
+  return out.map(c => { const r = { i: s.i, B: s.B, min: s.min.clone(), max: s.max.clone(), tris: null };
+    r.min.setComponent(a, c.a0); r.max.setComponent(a, c.a1); r.min.setComponent(b, c.b0); r.max.setComponent(b, c.b1); return r; });
+}
+// неподвижная панель — сперва коробкой (быстро), попал — по настоящей форме: ящик проходит под вырезом стойки (061_8, Т-образная)
+function hodHit(A, f) {
+  if (f.tris) return hodTriHit(A, f.tris, f.tbox);
+  if (!hodObbHit(A, f.obb)) return false;
+  if (!f.ptris) { f.ptris = hodTris(f); f.pbox = new THREE.Box3(); const v = V3(); for (let k = 0; k < f.ptris.length; k += 3) f.pbox.expandByPoint(v.set(f.ptris[k], f.ptris[k + 1], f.ptris[k + 2])); }
+  return hodTriHit(A, f.ptris, f.pbox);
+}
 // подвижные «системы» — как по щелчку: фасад с петлями, ящик с направляющими (scopeIds); пересекающиеся — одна
 function hodUnits() {
   const groups = [];
@@ -5307,7 +5713,7 @@ function hodTrimHinge(s, a, c, k) {
   return true;
 }
 function hodRun() {
-  const t0 = performance.now(), st = { units: 0, fixed: 0, touch0: 0, noPanel: 0, pairs: 0, own: 0, inner: 0, trim: 0, hingeSkip: 0, coplanar: 0, sameCab: 0, innerY: 0 };
+  const t0 = performance.now(), st = { units: 0, fixed: 0, touch0: 0, noPanel: 0, pairs: 0, own: 0, inner: 0, trim: 0, hingeSkip: 0, coplanar: 0, sameCab: 0, innerY: 0, cut: 0 };
   const U = hodUnits().filter(u => {
     const pan = u.mem.filter(i => parts[i].kind === 'p');
     if (!pan.length) { st.noPanel++; return false; }
@@ -5343,6 +5749,10 @@ function hodRun() {
           });
         }
       } }
+    // после полосы у петель: куски подрезаются той же границей, что и целая деталь
+    u.sol = u.sol.flatMap(s => { const w = hodSolid(s.i), q = hodSplit(w);
+      if (q.length < 2) return [s];
+      st.cut++; return q.map(c => { c.min.max(s.min); c.max.min(s.max); return c; }).filter(c => c.max.x - c.min.x > 0.5 && c.max.y - c.min.y > 0.5 && c.max.z - c.min.z > 0.5); });
     for (let k = 0; k <= HOD_N; k++) {
       const t = k / HOD_N, row = u.sol.map(s => hodObb(s, hodPose(u, s.i, t)));
       for (const o of row) u.sweep.union(o.box);
@@ -5403,6 +5813,41 @@ function hodRun() {
       out.push({ red: !hodWideT(u, tf), a: u, ka: hit.k, fix: hit.f.i, who: u.sol[hit.m].i,
         text: hodLabel(u) + hodV(u, ' відчиняється', ' відчиняються') + ' лише до ' + hodFmtT(u, tf) + ' з ' + hodFmt(u, HOD_N) + ': далі' + hodV(u, ' впирається', ' впираються') + ' в ' + hodPartLabel(hit.f.i) + '.' });
     }
+  }
+  // (1б) против стен помещения (Алексей 22.12, санузел 061_7): всегда предупреждение (оранжевое), не красное — ограничитель на петлю
+  // ставится не всегда, решает конструктор. Стена — поверхность, как нарисована; чего касается закрытым — в счёт подвала
+  st.wallTouch = 0; st.wallWeak = 0; st.wallIn = 0;
+  const WL = ROOM.surfs.filter(s => HOD_WALL[s.kind]).map(s => {
+    const pos = s.m.geometry.attributes.position, tris = [], tbox = new THREE.Box3(), v = V3(), weak = (s.weak || []).filter(w => w.to !== w.from);
+    st.wallWeak += weak.length;
+    for (let k = 0; k < pos.count; k++) {
+      if (weak.some(w => k >= w.from && (w.to === undefined || k < w.to))) continue;
+      v.fromBufferAttribute(pos, k); tris.push(v.x, v.y, v.z); tbox.expandByPoint(v);
+    }
+    return { s, tris: new Float32Array(tris), tbox };
+  }).filter(f => f.tris.length);
+  st.walls = WL.length;
+  for (const u of U) {
+    const pairs = [];
+    for (const f of WL) {
+      if (!f.tbox.intersectsBox(u.sweep)) continue;
+      u.sol.forEach((s, m) => { if (hodHit(u.obb[0][m], f)) st.wallTouch++; else pairs.push([m, f]); });
+    }
+    const first = () => { for (let k = 1; k <= HOD_N; k++) for (const [m, f] of pairs) if (hodHit(u.obb[k][m], f)) return { k, f, m }; return null; };
+    let hit = first();
+    // фасад стоит в самой плоскости стены (шкаф в толще стены, проём в замере не вырезан — 050_10): «упирается» с первых
+    // градусов в то, из чего выходит. Не препятствие, но и не молча — в счёт подвала
+    { const ms = hodSolid(u.main), d = ms.max.clone().sub(ms.min), a = [d.x, d.y, d.z], j = a.indexOf(Math.min(...a));
+      const nf = V3().setComponent(j, 1).transformDirection(ms.B);
+      while (hit && hodAjar(u, hit.k) && Math.abs(nf.dot(hit.f.s.n)) > 0.9) {   // эту стену — в счёт, остальные проверить дальше
+        const w = hit.f; st.wallIn++;
+        for (let q = pairs.length - 1; q >= 0; q--) if (pairs[q][1] === w) pairs.splice(q, 1);
+        hit = first();
+      } }
+    if (!hit) continue;
+    const tf = hodRefine(u, hit.k, row => pairs.some(([m, f]) => hodHit(row[m], f)));
+    out.push({ red: false, wall: hit.f.s, a: u, ka: hit.k, who: u.sol[hit.m].i,
+      text: hodLabel(u) + hodV(u, ' відчиняється', ' відчиняються') + ' лише до ' + hodFmtT(u, tf) + ' з ' + hodFmt(u, HOD_N) + ': далі' + hodV(u, ' впирається', ' впираються') + ' в ' + HOD_WALL[hit.f.s.kind] + '.' });
   }
   // (2) против другого движущегося: все пары положений
   for (let x = 0; x < U.length; x++) for (let y = x + 1; y < U.length; y++) {
@@ -5485,14 +5930,14 @@ function hodRun() {
   const sameCab = x => x.b && x.a.ownName && x.a.ownName === x.b.ownName && x.a.own.size === x.b.own.size;
   for (const x of out) {
     if (!x.red && sameCab(x)) { st.sameCab++; continue; }
-    if (!x.red && (x.a.inner || (x.b && x.b.inner))) { st.innerY++; continue; }
-    if (x.red) { fin.push(x); continue; }
+    if (!x.red && !x.wall && (x.a.inner || (x.b && x.b.inner))) { st.innerY++; continue; }
+    if (x.red || x.wall) { fin.push(x); continue; }
     const key = [x.a.ownName || x.a.main, x.b ? x.b.ownName || x.b.main : 'f' + x.fix].sort().join('|');
     if (grp.has(key)) { grp.get(key).more++; continue; }
     x.more = 0; grp.set(key, x); fin.push(x);
   }
   for (const x of fin) if (x.more) x.text += ' (і ще ' + x.more + ' так само між цими шафами)';
-  fin.sort((p, q) => (q.red - p.red));
+  fin.sort((p, q) => (q.red - p.red) || (!!q.wall - !!p.wall));   // красные, за ними — стены, потом тесные углы
   HOD.units = U; HOD.list = fin; HOD.ran = true;
   HOD.stat = Object.assign(st, { ms: Math.round(performance.now() - t0) });
   return out;
@@ -5502,10 +5947,12 @@ function hodLook(item) {
     p.hodOn = false; p.noteOn = false;
     for (const x of p.meshes) if (x.userData.noteMat) { x.material = x.userData.noteMat; delete x.userData.noteMat; x.renderOrder = 0; }
   }
+  if (HOD.wallM) { HOD.wallM.m.material = HOD.wallM.mat; HOD.wallM = null; }
   if (!item) return;
   const put = (i, mt) => { const p = parts[i]; p.hodOn = p.noteOn = true; for (const x of p.meshes) { if (!x.userData.noteMat) x.userData.noteMat = x.material; x.material = mt; x.renderOrder = 21; } };
-  for (const i of item.a.mem) if (parts[i].kind === 'p') put(i, HOD_A);
-  if (item.b) { for (const i of item.b.mem) if (parts[i].kind === 'p') put(i, HOD_B); }
+  for (const i of item.a.mem) if (parts[i].kind === 'p') put(i, item.wall ? HOD_B : HOD_A);
+  if (item.wall) { HOD.wallM = { m: item.wall.m, mat: item.wall.m.material }; item.wall.m.material = HOD_W; }
+  else if (item.b) { for (const i of item.b.mem) if (parts[i].kind === 'p') put(i, HOD_B); }
   else put(item.fix, HOD_B);
 }
 function hodAllIds() { const s = new Set(); for (const u of HOD.units) for (const id of u.ids) s.add(id); return s; }
@@ -5513,7 +5960,7 @@ function hodGo(k) {
   const it = HOD.list[k]; if (!it) return;
   HOD.cur = k;
   if (hideFac) { hideFac = false; setOn('bFac', false); applyVis(); }
-  const idx = it.a.mem.concat(it.b ? it.b.mem : [it.fix]);
+  const idx = it.a.mem.concat(it.b ? it.b.mem : it.wall ? [] : [it.fix]);
   if (idx.some(i => !effVisible(parts[i]))) showAll();
   const keep = new Set([...it.a.ids, ...(it.b ? it.b.ids : [])]);
   startAnim([...hodAllIds()].filter(id => !keep.has(id)), 0);
@@ -5525,7 +5972,7 @@ function hodGo(k) {
   for (const o of it.a.obb[it.ka]) b.union(o.box);
   if (it.b) for (const o of it.b.obb[it.kb]) b.union(o.box);
   const box = b.applyMatrix4(root.matrixWorld);
-  if (!it.b) box.union(new THREE.Box3().setFromObject(parts[it.fix].g));
+  if (!it.b && !it.wall) box.union(new THREE.Box3().setFromObject(parts[it.fix].g));
   const sz = box.getSize(V3()); box.expandByScalar(Math.max(200, Math.max(sz.x, sz.y, sz.z) * 0.25));
   fitBox(box);
   hodRender();
@@ -5553,7 +6000,7 @@ function hodRender() {
   const row = (n, j) => {
     const r = document.createElement('div'); r.className = 'nnr' + (j === k ? ' on' : '');
     r.innerHTML = '<i></i><div><p></p></div>';
-    r.children[0].textContent = j + 1; r.children[0].style.background = n.red ? '#d61f1f' : '#e0a800';
+    r.children[0].textContent = j + 1; r.children[0].style.background = n.red ? '#d61f1f' : n.wall ? '#ff8a00' : '#e0a800';
     r.querySelector('p').textContent = n.text;
     // телефон: выбрал строку — список сворачивается до неё одной, модель видна; дальше стрелками, список — кнопкой (Алексей 10.12)
     r.onclick = e => { e.stopPropagation(); if (TOUCH && HOD.all) HOD.all = false; hodGo(j); };
@@ -5569,7 +6016,7 @@ function hodRender() {
     '; смуга фасаду ' + HOD_HINGE + ' мм біля петель (справжня петля виносить фасад вперед) — у ' + s.trim + ' деталей, дрібне біля петель — ' + s.hingeSkip +
     '; сусідні двері в одному ряду між собою — ' + s.coplanar + ' пар; очевидне (у межах однієї шафи — ' + s.sameCab +
     ', з внутрішніми шухлядами — ' + s.innerY + ')' +
-    '. Техніка без анімації не відчиняється — її власні двері не перевіряються. Стіни не перевіряються.' : '';
+    '. Техніка без анімації не відчиняється — її власні двері не перевіряються. ' + (s.walls ? 'Поверхонь стін перевірено — ' + s.walls + ' (торкаються стіни вже закритими — ' + s.wallTouch + ', не рахуються)' + (s.wallIn ? '; фасад у площині самої стіни — ' + s.wallIn + ', не рахується' : '') + (s.wallWeak ? '; без лінії стелі над ними, як-от устя ніші, — ' + s.wallWeak + ', не перевірялися' : '') : 'Стін у цій моделі немає — не перевірялися') + '. Підлога і стеля не перевіряються.' : '';
   if (HOD.all || k < 0) all.appendChild(f);   // подвал со счётом — только при списке
   setOn('hnList', HOD.all);
   const b = $('hnote'), sf = safe();
@@ -5590,12 +6037,12 @@ function wireHod() {
   $('hnote').addEventListener('pointerdown', e => e.stopPropagation());
   addEventListener('resize', () => { if (HOD.on) hodRender(); });
 }
-window.__hod = { run: () => { hodRun(); return HOD.stat; }, list: () => HOD.list.map(x => (x.red ? 'RED ' : 'YLW ') + x.text), go: k => hodGo(k), on: v => hodSet(v),
+window.__hod = { run: () => { hodRun(); return HOD.stat; }, list: () => HOD.list.map(x => (x.red ? 'RED ' : x.wall ? 'WALL ' : 'YLW ') + x.text), go: k => hodGo(k), on: v => hodSet(v),
   units: () => HOD.units.map(u => ({ label: hodLabel(u), mem: u.mem.length, rot: u.rot, max: u.rot ? Math.round(u.deg[HOD_N]) : Math.round(u.mm[HOD_N]) })),
   card: i => { selectPart(i, -1); return $('card').innerText; },
   tileQ: () => ROOM.surfs.filter(s => s.kind === 'tile').map(s => { const p = s.m.geometry.attributes.position; const o = []; for (let k = 0; k < p.count; k++) o.push([p.getX(k), p.getY(k), p.getZ(k)].map(Math.round).join(' ')); return [...new Set(o)]; }),
   skew: () => ROOM.skewList || [],
-  room: () => ({ tiles: ROOM.surfs.filter(s => s.kind === 'tile').length, glass: ROOM.surfs.filter(s => s.kind === 'glass').length, skew: ROOM.skewQuads || 0 }),
+  room: () => ({ outl: ROOM.outl || [], tiles: ROOM.surfs.filter(s => s.kind === 'tile').length, glass: ROOM.surfs.filter(s => s.kind === 'glass').length, skew: ROOM.skewQuads || 0 }),
   why: k => { const x = HOD.list[k]; if (!x) return null; const L = []; for (const id of parts[x.a.main].chainA) { const n = animNode[id]; L.push({ id, nm: M.names[id], a: n.a, c: n.c, ang: Math.round(n.ang * 57.3), d: n.d, inU: x.a.ids.has(id) }); }
     const ms = hodSolid(x.a.main); let pr = null;
     if (x.b) for (let a = 0; a < x.a.sol.length && !pr; a++) for (let b = 0; b < x.b.sol.length; b++) if (hodObbHit(x.a.obb[x.ka][a], x.b.obb[x.kb][b])) { pr = { A: parts[x.a.sol[a].i].n + '/' + parts[x.a.sol[a].i].kind, Abox: [x.a.sol[a].min, x.a.sol[a].max], B: parts[x.b.sol[b].i].n + '/' + parts[x.b.sol[b].i].kind, Bbox: [x.b.sol[b].min, x.b.sol[b].max], ka: x.ka, kb: x.kb }; break; }
@@ -5603,7 +6050,7 @@ window.__hod = { run: () => { hodRun(); return HOD.stat; }, list: () => HOD.list
       fix: x.fix !== undefined ? { n: parts[x.fix].n, box: hodSolid(x.fix) } : null }; },
   mats: () => { const seen = new Set(), out = []; parts.forEach((p, i) => { const od = M.objs[i]; if ((p.kind === 'p' || p.kind === 'b') && od.mn !== undefined && !seen.has(od.mn + '|' + od.pt)) { seen.add(od.mn + '|' + od.pt); out.push(i); } }); return out; },
   dbg: () => ({ units: HOD.units.map(u => ({ main: parts[u.main].n, own: u.ownName, h: parts[u.main].h.map(id => M.names[id] + (M.ntype && M.ntype[id] ? ':' + M.ntype[id] : '')), v: parts[u.main].v.map(id => M.names[id]) })),
-    fix: HOD.list.filter(x => !x.b).map(x => ({ n: parts[x.fix].n, h: parts[x.fix].h.map(id => M.names[id]), box: new THREE.Box3().setFromObject(parts[x.fix].g) })) }) };
+    fix: HOD.list.filter(x => !x.b && !x.wall).map(x => ({ n: parts[x.fix].n, h: parts[x.fix].h.map(id => M.names[id]), box: new THREE.Box3().setFromObject(parts[x.fix].g) })) }) };
 
 // ---------------- чертёж детали во весь экран (монтажники 30.10, ТЗ 4.3) ----------------
 // Карточка панели → «креслення»: деталь плашмя, сторона — та, что сейчас к смотрящему (кнопка — перевернуть). Контур и
